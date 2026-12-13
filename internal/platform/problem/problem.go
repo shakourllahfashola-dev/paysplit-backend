@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -158,6 +159,14 @@ func Write(w http.ResponseWriter, r *http.Request, err error) {
 	status := appErr.Status
 	if status < 400 || status > 599 {
 		status = http.StatusInternalServerError
+	}
+	if status >= 500 && appErr.Cause != nil {
+		slog.Error("http_internal_error",
+			slog.Int("status", status),
+			slog.String("code", appErr.Code),
+			slog.String("trace_id", TraceIDFromContext(r.Context())),
+			slog.Any("error", appErr.Cause),
+		)
 	}
 	title := appErr.Title
 	if title == "" {

@@ -12,14 +12,25 @@ func TestParseMigrationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error parsing migrations: %v", err)
 	}
-	if len(migs) == 0 {
-		t.Fatal("expected at least one migration file")
+	wantVersions := []string{
+		"000001_foundation",
+		"000002_auth_users",
+		"000003_kyc_salary_accounts",
+		"000004_ledger_destinations",
+		"000005_splits_transfers_webhooks",
+		"000006_notifications",
+		"000007_admin_payins",
 	}
-	if migs[0].Version != "000001_foundation" {
-		t.Fatalf("expected 000001_foundation, got %s", migs[0].Version)
+	if len(migs) != len(wantVersions) {
+		t.Fatalf("expected %d migrations, got %d", len(wantVersions), len(migs))
 	}
-	if migs[0].SQL == "" {
-		t.Fatal("expected non-empty migration SQL")
+	for i, want := range wantVersions {
+		if migs[i].Version != want {
+			t.Fatalf("migration[%d]: expected %s, got %s", i, want, migs[i].Version)
+		}
+		if migs[i].SQL == "" {
+			t.Fatalf("migration[%d] (%s) SQL is empty", i, want)
+		}
 	}
 }
 

@@ -22,6 +22,7 @@ type RouterOptions struct {
 	Logger   *slog.Logger
 	DBPinger DBPinger
 	Version  string
+	MountV1  func(r chi.Router)
 }
 
 type healthResponse struct {
@@ -86,6 +87,10 @@ func NewRouter(opts RouterOptions) http.Handler {
 	r.Get("/healthz", livenessHandler)
 	r.Get("/readyz", systemHealthHandler)
 	r.Get("/api/v1/system/health", systemHealthHandler)
+
+	if opts.MountV1 != nil {
+		r.Route("/api/v1", opts.MountV1)
+	}
 
 	return r
 }

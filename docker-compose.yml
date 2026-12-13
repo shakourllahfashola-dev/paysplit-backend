@@ -9,7 +9,7 @@ services:
     ports:
       - "5435:5432"
     volumes:
-      - paysplit_pgdata:/var/lib/postgresql/data
+      - paysplit_go_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U paysplit -d paysplit"]
       interval: 5s
@@ -17,4 +17,4 @@ services:
       retries: 10
 
 volumes:
-  paysplit_pgdata:
+  paysplit_go_pgdata:
