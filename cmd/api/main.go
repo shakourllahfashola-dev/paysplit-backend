@@ -17,7 +17,7 @@ import (
 	"github.com/shakourllahfashola-dev/paysplit-backend/migrations"
 )
 
-const serviceVersion = "0.2.0-phase2"
+const serviceVersion = "1.0.0"
 
 func main() {
 	cfg, err := config.Load()
