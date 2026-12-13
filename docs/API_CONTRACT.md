@@ -1,6 +1,7 @@
 # PaySplit REST API Contract (`v1`)
 
 - **Base URL:** `/api/v1`
+- **Machine-Readable OpenAPI 3.1 Spec:** [`docs/openapi.yaml`](./openapi.yaml) (served live at `GET /openapi.yaml`)
 - **Content-Type:** `application/json` (except binary PDF/CSV downloads)
 - **Authentication:** `Authorization: Bearer <accessToken>` (HS256 JWT, 15m TTL)
 - **Error Format:** RFC 9457 `application/problem+json`:

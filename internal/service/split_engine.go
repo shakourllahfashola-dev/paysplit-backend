@@ -301,6 +301,13 @@ func (s *SplitEngine) RunNowPreview(ctx context.Context, userID uuid.UUID) (RunN
 		items = append(items, item)
 	}
 
+	canRun := splittable > 0 && len(rules) > 0 && totalProj > 0
+	var blockedReason *string
+	if !canRun {
+		reason := "Available unallocated salary balance cannot fund any active split rule."
+		blockedReason = &reason
+	}
+
 	return RunNowPreviewResponse{
 		TargetSalaryDepositID:       &dep.ID,
 		BaseSalaryMinor:             dep.AmountMinor,
@@ -310,7 +317,8 @@ func (s *SplitEngine) RunNowPreview(ctx context.Context, userID uuid.UUID) (RunN
 		ProjectedAllocatedMinor:     totalProj,
 		ProjectedRemainderMinor:     remaining,
 		CurrencyCode:                dep.CurrencyCode,
-		CanRunNow:                   splittable > 0 && len(rules) > 0,
+		CanRunNow:                   canRun,
+		BlockedReason:               blockedReason,
 		Items:                       items,
 	}, nil
 }
@@ -713,6 +721,10 @@ func (s *SplitEngine) runPhaseA(
 			remaining -= requested
 			totalAllocated += requested
 			succeededOrPendingCount++
+		}
+
+		if trigger == domain.TriggerManualRunNow && succeededOrPendingCount == 0 {
+			return problem.Unprocessable("NO_ELIGIBLE_RULES_FOR_REMAINDER", "Available unallocated salary balance cannot fund any active split rule.")
 		}
 
 		newUnallocated := dep.UnallocatedAmountMinor - totalAllocated
