@@ -11,13 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shakourllahfashola-dev/paysplit-backend/internal/app"
 	"github.com/shakourllahfashola-dev/paysplit-backend/internal/config"
 	"github.com/shakourllahfashola-dev/paysplit-backend/internal/platform/db"
-	"github.com/shakourllahfashola-dev/paysplit-backend/internal/platform/httpserver"
 	"github.com/shakourllahfashola-dev/paysplit-backend/migrations"
 )
 
-const serviceVersion = "0.1.0-phase1"
+const serviceVersion = "0.2.0-phase2"
 
 func main() {
 	cfg, err := config.Load()
@@ -49,16 +49,24 @@ func main() {
 		logger.Info("database_migrations_ready", slog.Int("applied_count", applied))
 	}
 
-	router := httpserver.NewRouter(httpserver.RouterOptions{
-		Config:   cfg,
-		Logger:   logger,
-		DBPinger: pool,
-		Version:  serviceVersion,
-	})
+	application, err := app.Build(cfg, pool, logger, serviceVersion)
+	if err != nil {
+		logger.Error("app_build_failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+
+	if err := application.AuthService.SeedLocalAdmin(rootCtx); err != nil {
+		logger.Error("admin_seed_failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+
+	if cfg.SchedulingEnabled {
+		application.Scheduler.Start(rootCtx)
+	}
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           router,
+		Handler:           application.Router,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       cfg.IdleTimeout,

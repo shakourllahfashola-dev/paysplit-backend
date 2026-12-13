@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/shakourllahfashola-dev/paysplit-backend/docs"
 	"github.com/shakourllahfashola-dev/paysplit-backend/internal/config"
 	"github.com/shakourllahfashola-dev/paysplit-backend/internal/platform/problem"
 )
@@ -22,6 +23,7 @@ type RouterOptions struct {
 	Logger   *slog.Logger
 	DBPinger DBPinger
 	Version  string
+	MountV1  func(r chi.Router)
 }
 
 type healthResponse struct {
@@ -86,6 +88,20 @@ func NewRouter(opts RouterOptions) http.Handler {
 	r.Get("/healthz", livenessHandler)
 	r.Get("/readyz", systemHealthHandler)
 	r.Get("/api/v1/system/health", systemHealthHandler)
+	r.Get("/openapi.yaml", func(w http.ResponseWriter, req *http.Request) {
+		raw, err := docs.FS.ReadFile("openapi.yaml")
+		if err != nil {
+			problem.Write(w, req, problem.NotFound("OPENAPI_NOT_FOUND", "OpenAPI specification is unavailable."))
+			return
+		}
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+	})
+
+	if opts.MountV1 != nil {
+		r.Route("/api/v1", opts.MountV1)
+	}
 
 	return r
 }

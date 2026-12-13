@@ -1,0 +1,1468 @@
+openapi: 3.1.0
+info:
+  title: PaySplit API
+  version: 1.0.0
+  description: >
+    Personal-finance salary-splitting API powering PaySplit customer onboarding,
+    purpose-built savings wallets, NUBAN-verified beneficiaries, priority split rules,
+    double-entry ledger accounting, and isolated admin operations.
+servers:
+  - url: http://localhost:8080
+    description: Local Go API Server
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail, code, timestamp]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+        timestamp: { type: string, format: date-time }
+        traceId: { type: string }
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status: { type: string }
+        service: { type: string }
+        version: { type: string }
+        database: { type: string }
+        timestamp: { type: string, format: date-time }
+    UserRole:
+      type: string
+      enum: [CUSTOMER, ADMIN]
+    KYCStatus:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, PENDING_REVIEW, ACTION_REQUIRED, APPROVED, REJECTED, RE_VERIFICATION_REQUIRED]
+    KYCIdType:
+      type: string
+      enum: [BVN, NIN, PASSPORT, DRIVERS_LICENSE]
+    SalaryAccountStatus:
+      type: string
+      enum: [PENDING, ACTIVE, SUSPENDED]
+    WalletCategory:
+      type: string
+      enum: [SAVINGS, EMERGENCY, RENT, BILLS, EDUCATION, TRAVEL, INVESTMENT, OTHER]
+    BeneficiaryStatus:
+      type: string
+      enum: [ACTIVE, PAUSED, DELETED]
+    DestinationType:
+      type: string
+      enum: [WALLET, BENEFICIARY]
+    AllocationType:
+      type: string
+      enum: [FIXED, PERCENTAGE]
+    SplitRuleStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, PAUSED]
+    SplitTriggerType:
+      type: string
+      enum: [AUTOMATIC_PAYIN, MANUAL_RUN_NOW]
+    SplitExecutionStatus:
+      type: string
+      enum: [PENDING, IN_PROGRESS, COMPLETED, PARTIALLY_COMPLETED, FAILED]
+    SplitItemStatus:
+      type: string
+      enum: [COMPLETED, PENDING_TRANSFER, RETRYING, SKIPPED_INSUFFICIENT_FUNDS, FAILED, REVERSED]
+    TransferStatus:
+      type: string
+      enum: [INITIATED, PENDING, RETRYING, SUCCESS, FAILED, REVERSED]
+    UserProfileView:
+      type: object
+      required: [id, firstName, lastName, email, currencyCode, timezone, role, emailVerified, kycStatus, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, format: email }
+        phoneNumber: { type: ["string", "null"] }
+        countryCode: { type: ["string", "null"] }
+        currencyCode: { type: string }
+        timezone: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        emailVerified: { type: boolean }
+        kycStatus: { $ref: "#/components/schemas/KYCStatus" }
+        createdAt: { type: string, format: date-time }
+    AuthSessionResponse:
+      type: object
+      required: [accessToken, refreshToken, accessExpiresInSeconds, refreshExpiresInSeconds, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        accessExpiresInSeconds: { type: integer, format: int64 }
+        refreshExpiresInSeconds: { type: integer, format: int64 }
+        user: { $ref: "#/components/schemas/UserProfileView" }
+    RegisterRequest:
+      type: object
+      required: [firstName, lastName, email, password, confirmPassword]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, format: email }
+        password: { type: string }
+        confirmPassword: { type: string }
+    RegisterResponse:
+      type: object
+      required: [userId, email, emailVerified, message]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        message: { type: string }
+    VerifyEmailRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email }
+        code: { type: string }
+    EmailOnlyRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        rememberMe: { type: boolean }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    ResetPasswordRequest:
+      type: object
+      required: [email, code, newPassword, confirmPassword]
+      properties:
+        email: { type: string, format: email }
+        code: { type: string }
+        newPassword: { type: string }
+        confirmPassword: { type: string }
+    UpdateProfileRequest:
+      type: object
+      required: [firstName, lastName, timezone]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        phoneNumber: { type: ["string", "null"] }
+        timezone: { type: string }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string }
+    KYCSummaryView:
+      type: object
+      required: [id, regionCode, providerName, idType, idMasked, status, livenessPassed, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        regionCode: { type: string }
+        providerName: { type: string }
+        idType: { $ref: "#/components/schemas/KYCIdType" }
+        idMasked: { type: string }
+        status: { $ref: "#/components/schemas/KYCStatus" }
+        livenessPassed: { type: boolean }
+        failureReason: { type: ["string", "null"] }
+        verifiedAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+    SalaryAccountSummary:
+      type: object
+      required: [id, providerName, bankName, accountNumber, accountName, currencyCode, status, disclaimer]
+      properties:
+        id: { type: string, format: uuid }
+        providerName: { type: string }
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+        currencyCode: { type: string }
+        status: { $ref: "#/components/schemas/SalaryAccountStatus" }
+        employerName: { type: ["string", "null"] }
+        expectedSalaryMinor: { type: ["integer", "null"], format: int64 }
+        expectedSalaryDay: { type: ["integer", "null"] }
+        nextExpectedPayday: { type: ["string", "null"] }
+        disclaimer: { type: string }
+        provisionedAt: { type: ["string", "null"], format: date-time }
+    OnboardingStatusResponse:
+      type: object
+      required: [profileCompleted, identitySubmitted, livenessPassed, kycApproved, salaryAccountProvisioned, salaryScheduleConfigured, nextStep, kycStatus, currencyCode]
+      properties:
+        profileCompleted: { type: boolean }
+        identitySubmitted: { type: boolean }
+        livenessPassed: { type: boolean }
+        kycApproved: { type: boolean }
+        salaryAccountProvisioned: { type: boolean }
+        salaryScheduleConfigured: { type: boolean }
+        nextStep: { type: string }
+        kycStatus: { $ref: "#/components/schemas/KYCStatus" }
+        countryCode: { type: ["string", "null"] }
+        currencyCode: { type: string }
+        phoneNumber: { type: ["string", "null"] }
+        latestKyc: { oneOf: [{ $ref: "#/components/schemas/KYCSummaryView" }, { type: "null" }] }
+        salaryAccount: { oneOf: [{ $ref: "#/components/schemas/SalaryAccountSummary" }, { type: "null" }] }
+    OnboardingProfileRequest:
+      type: object
+      required: [countryCode, phoneNumber]
+      properties:
+        countryCode: { type: string }
+        phoneNumber: { type: string }
+        currencyCode: { type: string }
+        timezone: { type: string }
+    VerifyIdentityRequest:
+      type: object
+      required: [regionCode, idType, idValue]
+      properties:
+        regionCode: { type: string }
+        idType: { $ref: "#/components/schemas/KYCIdType" }
+        idValue: { type: string }
+    VerifyLivenessRequest:
+      type: object
+      required: [selfieBase64]
+      properties:
+        selfieBase64: { type: string }
+    LivenessResponse:
+      type: object
+      required: [kyc]
+      properties:
+        kyc: { $ref: "#/components/schemas/KYCSummaryView" }
+        salaryAccount: { oneOf: [{ $ref: "#/components/schemas/SalaryAccountSummary" }, { type: "null" }] }
+    SalaryAccountViewResponse:
+      type: object
+      required: [provisioned, kycStatus]
+      properties:
+        provisioned: { type: boolean }
+        kycStatus: { $ref: "#/components/schemas/KYCStatus" }
+        account: { oneOf: [{ $ref: "#/components/schemas/SalaryAccountSummary" }, { type: "null" }] }
+    SalaryScheduleRequest:
+      type: object
+      required: [employerName, expectedSalaryMinor, expectedSalaryDay]
+      properties:
+        employerName: { type: string }
+        expectedSalaryMinor: { type: integer, format: int64 }
+        expectedSalaryDay: { type: integer }
+    BankInfo:
+      type: object
+      required: [code, name, slug]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        slug: { type: string }
+    ResolveBankRequest:
+      type: object
+      required: [bankCode, accountNumber]
+      properties:
+        bankCode: { type: string }
+        accountNumber: { type: string }
+    ResolvedBankAccount:
+      type: object
+      required: [bankCode, bankName, accountNumber, accountName]
+      properties:
+        bankCode: { type: string }
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+    WalletSummaryView:
+      type: object
+      required: [id, name, category, accentColor, balanceMinor, currencyCode, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: "#/components/schemas/WalletCategory" }
+        description: { type: ["string", "null"] }
+        accentColor: { type: string }
+        targetAmountMinor: { type: ["integer", "null"], format: int64 }
+        balanceMinor: { type: integer, format: int64 }
+        currencyCode: { type: string }
+        progressPercent: { type: ["integer", "null"] }
+        createdAt: { type: string, format: date-time }
+    WalletDetailView:
+      allOf:
+        - $ref: "#/components/schemas/WalletSummaryView"
+        - type: object
+          required: [ledgerAccountId, totalAllocatedMinor, totalMovedBackMinor]
+          properties:
+            ledgerAccountId: { type: string, format: uuid }
+            totalAllocatedMinor: { type: integer, format: int64 }
+            totalMovedBackMinor: { type: integer, format: int64 }
+    WalletUpsertRequest:
+      type: object
+      required: [name, category]
+      properties:
+        name: { type: string }
+        category: { $ref: "#/components/schemas/WalletCategory" }
+        description: { type: ["string", "null"] }
+        accentColor: { type: string }
+        targetAmountMinor: { type: ["integer", "null"], format: int64 }
+    MoveToSalaryRequest:
+      type: object
+      required: [amountMinor, idempotencyKey]
+      properties:
+        amountMinor: { type: integer, format: int64 }
+        idempotencyKey: { type: string }
+        description: { type: string }
+    MoveToSalaryResponse:
+      type: object
+      required: [transactionId, referenceCode, walletId, amountMinor, walletBalanceMinor, salaryBalanceMinor, createdAt]
+      properties:
+        transactionId: { type: string, format: uuid }
+        referenceCode: { type: string }
+        walletId: { type: string, format: uuid }
+        amountMinor: { type: integer, format: int64 }
+        walletBalanceMinor: { type: integer, format: int64 }
+        salaryBalanceMinor: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+    BeneficiaryView:
+      type: object
+      required: [id, name, bankCode, bankName, maskedAccountNumber, accountName, category, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        bankCode: { type: string }
+        bankName: { type: string }
+        accountNumber: { type: ["string", "null"] }
+        maskedAccountNumber: { type: string }
+        accountName: { type: string }
+        category: { type: string }
+        narration: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/BeneficiaryStatus" }
+        totalAllocatedMinor: { type: ["integer", "null"], format: int64 }
+        createdAt: { type: string, format: date-time }
+    CreateBeneficiaryRequest:
+      type: object
+      required: [bankCode, accountNumber, category]
+      properties:
+        name: { type: string }
+        bankCode: { type: string }
+        accountNumber: { type: string }
+        category: { type: string }
+        narration: { type: ["string", "null"] }
+    UpdateBeneficiaryRequest:
+      type: object
+      properties:
+        name: { type: ["string", "null"] }
+        category: { type: ["string", "null"] }
+        narration: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/BeneficiaryStatus" }
+    SplitRuleView:
+      type: object
+      required: [id, name, destinationType, destinationId, destinationName, destinationSubtitle, allocationType, priority, status, currencyCode, projectedAmountMinor, allocatedThisMonthMinor, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        destinationType: { $ref: "#/components/schemas/DestinationType" }
+        destinationId: { type: string, format: uuid }
+        destinationName: { type: string }
+        destinationSubtitle: { type: string }
+        allocationType: { $ref: "#/components/schemas/AllocationType" }
+        fixedAmountMinor: { type: ["integer", "null"], format: int64 }
+        percentageBps: { type: ["integer", "null"] }
+        priority: { type: integer }
+        status: { $ref: "#/components/schemas/SplitRuleStatus" }
+        currencyCode: { type: string }
+        projectedAmountMinor: { type: integer, format: int64 }
+        allocatedThisMonthMinor: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+    SplitRulesOverviewResponse:
+      type: object
+      required: [baselineSalaryMinor, totalSalaryBalanceMinor, splittableAvailableMinor, returnedWalletFundsExcludedMinor, projectedAllocatedMinor, projectedRemainderMinor, activePercentageBpsTotal, currencyCode, rules, availableDestinations]
+      properties:
+        baselineSalaryMinor: { type: integer, format: int64 }
+        totalSalaryBalanceMinor: { type: integer, format: int64 }
+        splittableAvailableMinor: { type: integer, format: int64 }
+        returnedWalletFundsExcludedMinor: { type: integer, format: int64 }
+        projectedAllocatedMinor: { type: integer, format: int64 }
+        projectedRemainderMinor: { type: integer, format: int64 }
+        activePercentageBpsTotal: { type: integer }
+        currencyCode: { type: string }
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/SplitRuleView" }
+        availableDestinations:
+          type: array
+          items:
+            type: object
+            required: [destinationType, destinationId, name, subtitle, hasRule]
+            properties:
+              destinationType: { $ref: "#/components/schemas/DestinationType" }
+              destinationId: { type: string, format: uuid }
+              name: { type: string }
+              subtitle: { type: string }
+              hasRule: { type: boolean }
+              existingRuleId: { type: ["string", "null"], format: uuid }
+    CreateSplitRuleRequest:
+      type: object
+      required: [name, destinationType, destinationId, allocationType, priority]
+      properties:
+        name: { type: string }
+        destinationType: { $ref: "#/components/schemas/DestinationType" }
+        destinationId: { type: string, format: uuid }
+        allocationType: { $ref: "#/components/schemas/AllocationType" }
+        fixedAmountMinor: { type: ["integer", "null"], format: int64 }
+        percentageBps: { type: ["integer", "null"] }
+        priority: { type: integer }
+        status: { $ref: "#/components/schemas/SplitRuleStatus" }
+    UpdateSplitRuleRequest:
+      type: object
+      required: [name, allocationType, priority]
+      properties:
+        name: { type: string }
+        allocationType: { $ref: "#/components/schemas/AllocationType" }
+        fixedAmountMinor: { type: ["integer", "null"], format: int64 }
+        percentageBps: { type: ["integer", "null"] }
+        priority: { type: integer }
+        status: { $ref: "#/components/schemas/SplitRuleStatus" }
+    RunNowPreviewResponse:
+      type: object
+      required: [baseSalaryMinor, splittableAvailableMinor, totalSalaryBalanceMinor, returnedWalletFundsExcludedMinor, projectedAllocatedMinor, projectedRemainderMinor, currencyCode, canRunNow, items]
+      properties:
+        targetSalaryDepositId: { type: ["string", "null"], format: uuid }
+        baseSalaryMinor: { type: integer, format: int64 }
+        splittableAvailableMinor: { type: integer, format: int64 }
+        totalSalaryBalanceMinor: { type: integer, format: int64 }
+        returnedWalletFundsExcludedMinor: { type: integer, format: int64 }
+        projectedAllocatedMinor: { type: integer, format: int64 }
+        projectedRemainderMinor: { type: integer, format: int64 }
+        currencyCode: { type: string }
+        canRunNow: { type: boolean }
+        blockedReason: { type: ["string", "null"] }
+        items:
+          type: array
+          items:
+            type: object
+            required: [splitRuleId, ruleName, destinationType, destinationId, destinationName, allocationType, priority, requestedAmountMinor, projectedAmountMinor, willSkip]
+            properties:
+              splitRuleId: { type: string, format: uuid }
+              ruleName: { type: string }
+              destinationType: { $ref: "#/components/schemas/DestinationType" }
+              destinationId: { type: string, format: uuid }
+              destinationName: { type: string }
+              allocationType: { $ref: "#/components/schemas/AllocationType" }
+              priority: { type: integer }
+              requestedAmountMinor: { type: integer, format: int64 }
+              projectedAmountMinor: { type: integer, format: int64 }
+              willSkip: { type: boolean }
+              skipReason: { type: ["string", "null"] }
+    SplitExecutionSummaryView:
+      type: object
+      required: [id, salaryDepositId, triggerType, baseSalaryMinor, availableBeforeMinor, totalAllocatedMinor, remainderMinor, currencyCode, status, itemCount, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        salaryDepositId: { type: string, format: uuid }
+        triggerType: { $ref: "#/components/schemas/SplitTriggerType" }
+        baseSalaryMinor: { type: integer, format: int64 }
+        availableBeforeMinor: { type: integer, format: int64 }
+        totalAllocatedMinor: { type: integer, format: int64 }
+        remainderMinor: { type: integer, format: int64 }
+        currencyCode: { type: string }
+        status: { $ref: "#/components/schemas/SplitExecutionStatus" }
+        itemCount: { type: integer }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: ["string", "null"], format: date-time }
+    SplitExecutionDetailResponse:
+      allOf:
+        - $ref: "#/components/schemas/SplitExecutionSummaryView"
+        - type: object
+          required: [items]
+          properties:
+            failureReason: { type: ["string", "null"] }
+            items:
+              type: array
+              items:
+                type: object
+                required: [id, ruleName, destinationType, destinationId, destinationName, destinationSubtitle, allocationType, allocationValue, priority, requestedAmountMinor, allocatedAmountMinor, availableAtEvaluationMinor, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  splitRuleId: { type: ["string", "null"], format: uuid }
+                  ruleName: { type: string }
+                  destinationType: { $ref: "#/components/schemas/DestinationType" }
+                  destinationId: { type: string, format: uuid }
+                  destinationName: { type: string }
+                  destinationSubtitle: { type: string }
+                  allocationType: { $ref: "#/components/schemas/AllocationType" }
+                  allocationValue: { type: integer, format: int64 }
+                  priority: { type: integer }
+                  requestedAmountMinor: { type: integer, format: int64 }
+                  allocatedAmountMinor: { type: integer, format: int64 }
+                  availableAtEvaluationMinor: { type: integer, format: int64 }
+                  status: { $ref: "#/components/schemas/SplitItemStatus" }
+                  skipOrFailureReason: { type: ["string", "null"] }
+                  transferStatus: { oneOf: [{ $ref: "#/components/schemas/TransferStatus" }, { type: "null" }] }
+                  transferProviderReference: { type: ["string", "null"] }
+    TransactionSummaryView:
+      type: object
+      required: [id, referenceCode, transactionType, category, direction, description, amountMinor, signedAmountMinor, currencyCode, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        referenceCode: { type: string }
+        transactionType: { type: string }
+        category: { type: string }
+        direction: { type: string }
+        description: { type: string }
+        destinationName: { type: ["string", "null"] }
+        amountMinor: { type: integer, format: int64 }
+        signedAmountMinor: { type: integer, format: int64 }
+        currencyCode: { type: string }
+        status: { type: string }
+        providerReference: { type: ["string", "null"] }
+        failureReason: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    DashboardSummaryResponse:
+      type: object
+      required: [kycStatus, salaryBalanceMinor, splittableAvailableMinor, returnedWalletFundsExcludedMinor, totalWalletBalanceMinor, pendingPayoutMinor, latestConfirmedSalaryMinor, projectedAllocatedMinor, projectedRemainderMinor, fundStatus, salaryExpectedButNotReceived, currencyCode, monthlyCashFlow, topWallets, recentTransactions, unreadNotificationCount, recentNotifications]
+      properties:
+        kycStatus: { $ref: "#/components/schemas/KYCStatus" }
+        salaryAccount: { oneOf: [{ $ref: "#/components/schemas/SalaryAccountSummary" }, { type: "null" }] }
+        salaryBalanceMinor: { type: integer, format: int64 }
+        splittableAvailableMinor: { type: integer, format: int64 }
+        returnedWalletFundsExcludedMinor: { type: integer, format: int64 }
+        totalWalletBalanceMinor: { type: integer, format: int64 }
+        pendingPayoutMinor: { type: integer, format: int64 }
+        latestConfirmedSalaryMinor: { type: integer, format: int64 }
+        projectedAllocatedMinor: { type: integer, format: int64 }
+        projectedRemainderMinor: { type: integer, format: int64 }
+        fundStatus: { type: string }
+        salaryExpectedButNotReceived: { type: boolean }
+        monthOverMonthChangePercent: { type: ["number", "null"] }
+        currencyCode: { type: string }
+        monthlyCashFlow:
+          type: array
+          items:
+            type: object
+            required: [month, walletAllocationsMinor, beneficiaryPayoutsMinor, salaryReceivedMinor]
+            properties:
+              month: { type: string }
+              walletAllocationsMinor: { type: integer, format: int64 }
+              beneficiaryPayoutsMinor: { type: integer, format: int64 }
+              salaryReceivedMinor: { type: integer, format: int64 }
+        topWallets:
+          type: array
+          items: { $ref: "#/components/schemas/WalletSummaryView" }
+        recentTransactions:
+          type: array
+          items: { $ref: "#/components/schemas/TransactionSummaryView" }
+        unreadNotificationCount: { type: integer, format: int64 }
+        recentNotifications:
+          type: array
+          items: { type: object }
+    NotificationPreference:
+      type: object
+      required: [emailSalaryReceived, emailSplitCompleted, emailTransferFailed, emailPaydayReminder, emailMonthlySummary, inAppEnabled]
+      properties:
+        emailSalaryReceived: { type: boolean }
+        emailSplitCompleted: { type: boolean }
+        emailTransferFailed: { type: boolean }
+        emailPaydayReminder: { type: boolean }
+        emailMonthlySummary: { type: boolean }
+        inAppEnabled: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    AdminTestPayInRequest:
+      type: object
+      required: [userId, amountMinor]
+      properties:
+        userId: { type: string, format: uuid }
+        amountMinor: { type: integer, format: int64 }
+        senderName: { type: string }
+        triggerAutoSplit: { type: boolean }
+        notes: { type: ["string", "null"] }
+paths:
+  /api/v1/system/health:
+    get:
+      summary: System health probe
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+  /api/v1/auth/register:
+    post:
+      summary: Register customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegisterResponse" }
+        "400":
+          description: Validation error
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+        "409":
+          description: Duplicate email
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemDetail" }
+  /api/v1/auth/verify-email:
+    post:
+      summary: Verify customer email OTP and issue session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyEmailRequest" }
+      responses:
+        "200":
+          description: Verified and authenticated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSessionResponse" }
+  /api/v1/auth/resend-verification:
+    post:
+      summary: Resend verification OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailOnlyRequest" }
+      responses:
+        "200":
+          description: Generic success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/auth/login:
+    post:
+      summary: Customer sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSessionResponse" }
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate customer refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: Rotated session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSessionResponse" }
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke customer refresh token
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/auth/forgot-password:
+    post:
+      summary: Send customer password reset OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailOnlyRequest" }
+      responses:
+        "200":
+          description: Generic success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/auth/reset-password:
+    post:
+      summary: Reset customer password via OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "200":
+          description: Password reset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/auth/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Current authenticated customer profile
+      responses:
+        "200":
+          description: Customer profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfileView" }
+  /api/v1/profile:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get profile settings and salary account
+      responses:
+        "200": { description: Profile settings }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update profile settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200": { description: Updated profile }
+  /api/v1/profile/change-password:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Change authenticated user password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/profile/export:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Export user data JSON
+      responses:
+        "200": { description: JSON attachment }
+  /api/v1/onboarding/status:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get customer onboarding progression
+      responses:
+        "200":
+          description: Onboarding status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OnboardingStatusResponse" }
+  /api/v1/onboarding/profile:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Save onboarding country and phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OnboardingProfileRequest" }
+      responses:
+        "200":
+          description: Updated onboarding status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OnboardingStatusResponse" }
+  /api/v1/kyc/status:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Latest KYC verification summary
+      responses:
+        "200": { description: KYC summary }
+  /api/v1/kyc/verify-identity:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Submit regional identity verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyIdentityRequest" }
+      responses:
+        "200":
+          description: Identity submitted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KYCSummaryView" }
+  /api/v1/kyc/liveness:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Verify selfie liveness and provision DVA on approval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyLivenessRequest" }
+      responses:
+        "200":
+          description: Liveness verified
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LivenessResponse" }
+  /api/v1/salary-account:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get dedicated salary account status
+      responses:
+        "200":
+          description: Salary account view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryAccountViewResponse" }
+  /api/v1/salary-account/provision:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Idempotently provision dedicated virtual salary account
+      responses:
+        "200":
+          description: Provisioned salary account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryAccountSummary" }
+  /api/v1/salary-account/schedule:
+    put:
+      security: [{ bearerAuth: [] }]
+      summary: Set employer and expected payday schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SalaryScheduleRequest" }
+      responses:
+        "200":
+          description: Updated salary account schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryAccountViewResponse" }
+  /api/v1/banks:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List supported banks
+      parameters:
+        - name: country
+          in: query
+          schema: { type: string, default: NG }
+      responses:
+        "200":
+          description: Banks list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BankInfo" }
+  /api/v1/banks/resolve:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Resolve NUBAN bank account name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveBankRequest" }
+      responses:
+        "200":
+          description: Resolved account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResolvedBankAccount" }
+  /api/v1/wallets:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List active wallets
+      responses:
+        "200":
+          description: Wallets list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WalletSummaryView" }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletUpsertRequest" }
+      responses:
+        "201":
+          description: Created wallet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletSummaryView" }
+  /api/v1/wallets/activity:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated activity across all wallets
+      responses:
+        "200": { description: Wallet activity page }
+  /api/v1/wallets/{walletId}:
+    parameters:
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Wallet detail and totals
+      responses:
+        "200":
+          description: Wallet detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletDetailView" }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletUpsertRequest" }
+      responses:
+        "200":
+          description: Updated wallet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletDetailView" }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Archive zero-balance wallet
+      responses:
+        "204": { description: Archived }
+  /api/v1/wallets/{walletId}/activity:
+    parameters:
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated activity for a single wallet
+      responses:
+        "200": { description: Wallet activity page }
+  /api/v1/wallets/{walletId}/move-to-salary:
+    parameters:
+      - name: walletId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Move wallet balance back to salary account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveToSalaryRequest" }
+      responses:
+        "200":
+          description: Moved funds
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoveToSalaryResponse" }
+  /api/v1/beneficiaries:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List beneficiaries (account numbers masked)
+      responses:
+        "200":
+          description: Beneficiaries list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BeneficiaryView" }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Add NUBAN-verified beneficiary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBeneficiaryRequest" }
+      responses:
+        "201":
+          description: Created beneficiary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BeneficiaryView" }
+  /api/v1/beneficiaries/{beneficiaryId}:
+    parameters:
+      - name: beneficiaryId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Beneficiary detail
+      responses:
+        "200":
+          description: Beneficiary detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BeneficiaryView" }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update beneficiary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBeneficiaryRequest" }
+      responses:
+        "200":
+          description: Updated beneficiary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BeneficiaryView" }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Soft delete beneficiary
+      responses:
+        "204": { description: Deleted }
+  /api/v1/beneficiaries/{beneficiaryId}/transfers:
+    parameters:
+      - name: beneficiaryId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated transfer history for beneficiary
+      responses:
+        "200": { description: Transfers page }
+  /api/v1/split-rules:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Split rules overview and projections
+      responses:
+        "200":
+          description: Split rules overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRulesOverviewResponse" }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create split rule (one rule per destination)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSplitRuleRequest" }
+      responses:
+        "201":
+          description: Created rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRuleView" }
+  /api/v1/split-rules/{ruleId}:
+    parameters:
+      - name: ruleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update split rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSplitRuleRequest" }
+      responses:
+        "200":
+          description: Updated rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRuleView" }
+    delete:
+      security: [{ bearerAuth: [] }]
+      summary: Soft delete split rule
+      responses:
+        "204": { description: Deleted }
+  /api/v1/split-rules/{ruleId}/status:
+    parameters:
+      - name: ruleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update split rule status (DRAFT|ACTIVE|PAUSED)
+      responses:
+        "200":
+          description: Updated rule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRuleView" }
+  /api/v1/splits/run-now/preview:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Preview Run Now split outcome
+      responses:
+        "200":
+          description: Preview breakdown
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunNowPreviewResponse" }
+  /api/v1/splits/run-now:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Execute manual Run Now split idempotently
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Execution detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitExecutionDetailResponse" }
+  /api/v1/splits/history:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List split execution history
+      responses:
+        "200": { description: Split history page }
+  /api/v1/splits/history/{executionId}:
+    parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get split execution breakdown
+      responses:
+        "200":
+          description: Execution detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitExecutionDetailResponse" }
+  /api/v1/dashboard/summary:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Customer dashboard summary
+      parameters:
+        - name: months
+          in: query
+          schema: { type: integer, default: 6 }
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardSummaryResponse" }
+  /api/v1/transactions:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Paginated customer transaction history
+      responses:
+        "200": { description: Transactions page }
+  /api/v1/transactions/{transactionId}:
+    parameters:
+      - name: transactionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Transaction receipt detail
+      responses:
+        "200": { description: Receipt detail }
+  /api/v1/transactions/{transactionId}/receipt.pdf:
+    parameters:
+      - name: transactionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Download PDF transaction receipt
+      responses:
+        "200":
+          description: PDF receipt
+          content:
+            application/pdf: {}
+  /api/v1/transactions/statement.csv:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Download RFC-4180 formula-safe CSV statement
+      responses:
+        "200":
+          description: CSV statement
+          content:
+            text/csv: {}
+  /api/v1/transactions/statement.pdf:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Download PDF account statement
+      responses:
+        "200":
+          description: PDF statement
+          content:
+            application/pdf: {}
+  /api/v1/notifications:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List recent notifications
+      responses:
+        "200": { description: Notifications list }
+  /api/v1/notifications/read-all:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Mark all notifications as read
+      responses:
+        "200": { description: Marked count }
+  /api/v1/notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Mark notification as read
+      responses:
+        "200": { description: Notification }
+  /api/v1/notifications/preferences:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get notification preferences
+      responses:
+        "200":
+          description: Preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreference" }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationPreference" }
+      responses:
+        "200":
+          description: Updated preferences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationPreference" }
+  /api/v1/webhooks/paystack:
+    post:
+      summary: Paystack signed webhook receiver
+      responses:
+        "200": { description: Webhook ack }
+  /api/v1/webhooks/dojah:
+    post:
+      summary: Dojah signed webhook receiver
+      responses:
+        "200": { description: Webhook ack }
+  /api/v1/admin/auth/login:
+    post:
+      summary: Admin sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Authenticated admin session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSessionResponse" }
+  /api/v1/admin/auth/refresh:
+    post:
+      summary: Rotate admin refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: Rotated admin session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSessionResponse" }
+  /api/v1/admin/auth/logout:
+    post:
+      summary: Admin sign out
+      responses:
+        "200":
+          description: Signed out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/admin/auth/forgot-password:
+    post:
+      summary: Admin forgot password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailOnlyRequest" }
+      responses:
+        "200":
+          description: Generic success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/admin/auth/reset-password:
+    post:
+      summary: Admin reset password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "200":
+          description: Password reset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
+  /api/v1/admin/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Current authenticated admin profile
+      responses:
+        "200":
+          description: Admin profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfileView" }
+  /api/v1/admin/overview:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Admin dashboard overview KPIs and recent activity
+      responses:
+        "200": { description: Overview }
+  /api/v1/admin/users:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Search and filter registered customers
+      responses:
+        "200": { description: Users page }
+  /api/v1/admin/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Detailed customer inspection view
+      responses:
+        "200": { description: User detail }
+  /api/v1/admin/users/{userId}/status:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Suspend or reactivate customer account
+      responses:
+        "200": { description: Updated user detail }
+  /api/v1/admin/users/{userId}/kyc-review:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Manually approve or reject customer KYC
+      responses:
+        "200": { description: Updated user detail }
+  /api/v1/admin/pay-ins:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List admin test salary pay-in runs
+      responses:
+        "200": { description: Pay-ins page }
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Trigger idempotent test salary pay-in
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminTestPayInRequest" }
+      responses:
+        "200": { description: Test pay-in result }
+  /api/v1/admin/transactions:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Platform-wide global transactions ledger
+      responses:
+        "200": { description: Global transactions page }
+  /api/v1/admin/audit-logs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Immutable audit log history
+      responses:
+        "200": { description: Audit logs page }
+  /api/v1/admin/system-status:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Integration readiness and recent webhook logs
+      responses:
+        "200": { description: System status }
+  /api/v1/admin/settings/profile:
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update admin profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200": { description: Updated admin profile }
+  /api/v1/admin/settings/change-password:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Change admin password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "200":
+          description: Password changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageResponse" }
