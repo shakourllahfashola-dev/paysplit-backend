@@ -30,10 +30,10 @@ type ReceiptInput struct {
 
 // ReceiptLedgerLine represents one balanced double-entry line on a receipt.
 type ReceiptLedgerLine struct {
-	AccountType  string
-	Direction    string
-	AmountMinor  money.MinorUnits
-	CurrencyCode string
+	AccountType  string           `json:"accountType"`
+	Direction    string           `json:"direction"`
+	AmountMinor  money.MinorUnits `json:"amountMinor"`
+	CurrencyCode string           `json:"currencyCode"`
 }
 
 // StatementRow represents a single transaction entry in CSV or PDF statements.

@@ -48,15 +48,15 @@ func (r *AdminRepository) GetPlatformStats(ctx context.Context) (PlatformVolumeS
 }
 
 type RecentSalaryPayment struct {
-	DepositID     uuid.UUID
-	UserID        uuid.UUID
-	CustomerName  string
-	CustomerEmail string
-	SenderName    string
-	AmountMinor   money.MinorUnits
-	CurrencyCode  string
-	Status        domain.SalaryDepositStatus
-	ReceivedAt    time.Time
+	DepositID     uuid.UUID                  `json:"id"`
+	UserID        uuid.UUID                  `json:"userId"`
+	CustomerName  string                     `json:"customerName"`
+	CustomerEmail string                     `json:"customerEmail"`
+	SenderName    string                     `json:"senderName"`
+	AmountMinor   money.MinorUnits           `json:"amountMinor"`
+	CurrencyCode  string                     `json:"currencyCode"`
+	Status        domain.SalaryDepositStatus `json:"status"`
+	ReceivedAt    time.Time                  `json:"receivedAt"`
 }
 
 func (r *AdminRepository) ListRecentSalaryPayments(ctx context.Context, limit int) ([]RecentSalaryPayment, error) {
